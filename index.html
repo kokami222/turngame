@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Turn-Based RPG - สงครามแห่งภพภูมิ</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;600;700&family=Cinzel:wght@700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --primary-color: #d4af37;
+            --secondary-color: #8b0000;
+            --accent-color: #ff6b35;
+            --dark-bg: #1a1a2e;
+            --darker-bg: #0f0f1e;
+            --health-color: #e74c3c;
+            --stamina-color: #3498db;
+            --energy-color: #f39c12;
+            --text-light: #ecf0f1;
+            --text-dark: #2c3e50;
+        }
+
+        body {
+            font-family: 'Kanit', sans-serif;
+            background: var(--dark-bg);
+            color: var(--text-light);
+            overflow: hidden;
+            cursor: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="%23d4af37" d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>'), auto;
+        }
+
+        #game-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            background: linear-gradient(135deg, var(--darker-bg) 0%, var(--dark-bg) 100%);
+        }
+
+        #background {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            opacity: 0.3;
+            z-index: 0;
+            filter: blur(2px);
+        }
+
+        /* Header Section */
+        #header {
+            position: relative;
+            z-index: 10;
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: linear-gradient(180deg, rgba(0,0,0,0.8) 0%, rgba(0,0,0,0) 100%);
+        }
+
+        #stage-display {
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            font-family: 'Cinzel', serif;
+            font-size: 48px;
+            font-weight: 700;
+            color: var(--primary-color);
+            text-shadow: 0 0 20px rgba(212, 175, 55, 0.8),
+                         0 0 40px rgba(212, 175, 55, 0.4),
+                         2px 2px 4px rgba(0,0,0,0.8);
+            animation: glow 2s ease-in-out infinite;
+        }
+
+        @keyframes glow {
+            0%, 100% { filter: brightness(1); }
+            50% { filter: brightness(1.2); }
+        }
+
+        #player-info, #enemy-info {
+            flex: 1;
+            max-width: 400px;
+        }
+
+        .character-name {
+            font-size: 24px;
+            font-weight: 700;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .stat-bar-container {
+            margin: 8px 0;
+            position: relative;
+        }
+
+        .stat-label {
+            font-size: 14px;
+            margin-bottom: 4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .stat-bar {
+            height: 24px;
+            background: rgba(0,0,0,0.6);
+            border-radius: 12px;
+            overflow: hidden;
+            border: 2px solid rgba(255,255,255,0.2);
+            position: relative;
+        }
+
+        .stat-fill {
+            height: 100%;
+            transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .stat-fill::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 50%;
+            background: linear-gradient(180deg, rgba(255,255,255,0.3) 0%, rgba(255,255,255,0) 100%);
+        }
+
+        .health-bar { 
+            background: linear-gradient(90deg, #c0392b 0%, #e74c3c 100%);
+            box-shadow: 0 0 10px rgba(231, 76, 60, 0.6);
+        }
+
+        .stamina-bar { 
+            background: linear-gradient(90deg, #2980b9 0%, #3498db 100%);
+            box-shadow: 0 0 10px rgba(52, 152, 219, 0.6);
+        }
+
+        /* Battle Area */
+        #battle-area {
+            flex: 1;
+            position: relative;
+            z-index: 5;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 40px 100px;
+        }
+
+        .character {
+            position: relative;
+            transition: all 0.3s ease;
+        }
+
+        .character img {
+            max-width: 300px;
+            max-height: 400px;
+            filter: drop-shadow(0 10px 30px rgba(0,0,0,0.8));
+            transition: all 0.3s ease;
+        }
+
+        .character:hover img {
+            transform: scale(1.05);
+            filter: drop-shadow(0 15px 40px rgba(212, 175, 55, 0.4));
+        }
+
+        .character.attacking img {
+            animation: attack 0.6s ease;
+        }
+
+        .character.damaged img {
+            animation: damage 0.5s ease;
+        }
+
+        @keyframes attack {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-20px) scale(1.1); }
+            75% { transform: translateX(20px) scale(1.1); }
+        }
+
+        @keyframes damage {
+            0%, 100% { transform: translateX(0); filter: brightness(1); }
+            25% { transform: translateX(-10px); filter: brightness(2) hue-rotate(330deg); }
+            50% { transform: translateX(10px); filter: brightness(2) hue-rotate(330deg); }
+            75% { transform: translateX(-5px); filter: brightness(1.5); }
+        }
+
+        /* Action Panel */
+        #action-panel {
+            position: relative;
+            z-index: 10;
+            padding: 30px;
+            background: linear-gradient(0deg, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.6) 100%);
+            border-top: 3px solid var(--primary-color);
+            min-height: 220px;
+        }
+
+        #action-buttons {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .action-btn {
+            padding: 15px 25px;
+            background: linear-gradient(135deg, var(--primary-color) 0%, #b8941f 100%);
+            color: var(--darker-bg);
+            border: none;
+            border-radius: 8px;
+            font-family: 'Kanit', sans-serif;
+            font-size: 18px;
+            font-weight: 600;
+            cursor: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="%23ff6b35" d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>'), pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 4px 15px rgba(212, 175, 55, 0.4);
+        }
+
+        .action-btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+            transition: left 0.5s;
+        }
+
+        .action-btn:hover::before {
+            left: 100%;
+        }
+
+        .action-btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 6px 20px rgba(212, 175, 55, 0.6);
+        }
+
+        .action-btn:active {
+            transform: translateY(-1px);
+        }
+
+        .action-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        #card-container, #item-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 12px;
+            margin-top: 15px;
+        }
+
+        .card, .item {
+            background: linear-gradient(135deg, rgba(212, 175, 55, 0.2) 0%, rgba(139, 0, 0, 0.2) 100%);
+            border: 2px solid var(--primary-color);
+            border-radius: 10px;
+            padding: 12px;
+            cursor: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="%23ff6b35" d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>'), pointer;
+            transition: all 0.3s ease;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card::before, .item::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle, rgba(212, 175, 55, 0.1) 0%, transparent 70%);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .card:hover::before, .item:hover::before {
+            opacity: 1;
+        }
+
+        .card:hover, .item:hover {
+            transform: translateY(-5px) scale(1.05);
+            border-color: var(--accent-color);
+            box-shadow: 0 8px 20px rgba(255, 107, 53, 0.5);
+        }
+
+        .card-name, .item-name {
+            font-weight: 600;
+            font-size: 14px;
+            margin-bottom: 5px;
+            color: var(--primary-color);
+        }
+
+        .card-cost, .item-description {
+            font-size: 12px;
+            opacity: 0.8;
+        }
+
+        /* Game Log */
+        #game-log {
+            position: absolute;
+            bottom: 240px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.8);
+            padding: 15px 30px;
+            border-radius: 8px;
+            font-size: 18px;
+            font-weight: 600;
+            max-width: 600px;
+            text-align: center;
+            border: 2px solid var(--primary-color);
+            box-shadow: 0 4px 20px rgba(0,0,0,0.6);
+            z-index: 15;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        #game-log.show {
+            opacity: 1;
+        }
+
+        /* Floating Damage Numbers */
+        .damage-number {
+            position: absolute;
+            font-size: 48px;
+            font-weight: 700;
+            color: var(--accent-color);
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+            pointer-events: none;
+            animation: floatUp 1.5s ease-out forwards;
+            z-index: 20;
+        }
+
+        .heal-number {
+            color: #2ecc71;
+        }
+
+        @keyframes floatUp {
+            0% {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+            100% {
+                opacity: 0;
+                transform: translateY(-100px) scale(1.5);
+            }
+        }
+
+        /* Victory/Defeat Screen */
+        #result-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.95);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            z-index: 100;
+        }
+
+        #result-screen.show {
+            display: flex;
+        }
+
+        #result-screen h1 {
+            font-family: 'Cinzel', serif;
+            font-size: 72px;
+            margin-bottom: 30px;
+            text-shadow: 0 0 30px rgba(212, 175, 55, 0.8);
+        }
+
+        #result-screen button {
+            padding: 20px 50px;
+            font-size: 24px;
+            margin: 10px;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* Particle Effect */
+        .particle {
+            position: absolute;
+            width: 4px;
+            height: 4px;
+            background: var(--primary-color);
+            border-radius: 50%;
+            pointer-events: none;
+            animation: particle-float 2s ease-out forwards;
+            z-index: 25;
+        }
+
+        @keyframes particle-float {
+            0% {
+                opacity: 1;
+                transform: translateY(0) scale(1);
+            }
+            100% {
+                opacity: 0;
+                transform: translateY(-200px) translateX(var(--x-offset, 0)) scale(0);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <img id="background" src="assets/bg.png" alt="Background">
+        
+        <!-- Header -->
+        <div id="header">
+            <div id="player-info">
+                <div class="character-name">นักรบผู้กล้า</div>
+                <div class="stat-bar-container">
+                    <div class="stat-label">
+                        <span>❤️ HP</span>
+                        <span id="player-hp-text">100/100</span>
+                    </div>
+                    <div class="stat-bar">
+                        <div class="stat-fill health-bar" id="player-hp-bar" style="width: 100%"></div>
+                    </div>
+                </div>
+                <div class="stat-bar-container">
+                    <div class="stat-label">
+                        <span>⚡ Stamina</span>
+                        <span id="player-stamina-text">100/100</span>
+                    </div>
+                    <div class="stat-bar">
+                        <div class="stat-fill stamina-bar" id="player-stamina-bar" style="width: 100%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="stage-display">ด่าน 1</div>
+
+            <div id="enemy-info">
+                <div class="character-name">มอนสเตอร์</div>
+                <div class="stat-bar-container">
+                    <div class="stat-label">
+                        <span>❤️ HP</span>
+                        <span id="enemy-hp-text">80/80</span>
+                    </div>
+                    <div class="stat-bar">
+                        <div class="stat-fill health-bar" id="enemy-hp-bar" style="width: 100%"></div>
+                    </div>
+                </div>
+                <div class="stat-bar-container">
+                    <div class="stat-label">
+                        <span>⚡ Stamina</span>
+                        <span id="enemy-stamina-text">50/50</span>
+                    </div>
+                    <div class="stat-bar">
+                        <div class="stat-fill stamina-bar" id="enemy-stamina-bar" style="width: 100%"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Battle Area -->
+        <div id="battle-area">
+            <div class="character" id="player-character">
+                <img src="assets/player1.png" alt="Player">
+            </div>
+            <div class="character" id="enemy-character">
+                <img src="assets/e1.png" alt="Enemy">
+            </div>
+        </div>
+
+        <!-- Game Log -->
+        <div id="game-log"></div>
+
+        <!-- Action Panel -->
+        <div id="action-panel">
+            <div id="action-buttons">
+                <button class="action-btn" id="attack-btn">⚔️ โจมตี</button>
+                <button class="action-btn" id="skill-btn">✨ สกิล</button>
+                <button class="action-btn" id="card-btn">🛡️ ป้องกัน</button>
+                <button class="action-btn" id="item-btn">🧪 ไอเทม</button>
+            </div>
+
+            <!-- Skill Cards Container -->
+            <div id="card-container" class="hidden"></div>
+
+            <!-- Item Container -->
+            <div id="item-container" class="hidden"></div>
+        </div>
+
+        <!-- Result Screen -->
+        <div id="result-screen">
+            <h1 id="result-text"></h1>
+            <button class="action-btn" id="next-stage-btn">ด่านถัดไป</button>
+            <button class="action-btn" id="restart-btn">เริ่มใหม่</button>
+        </div>
+    </div>
+
+    <script src="game.js"></script>
+</body>
+</html>
